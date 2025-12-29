@@ -519,6 +519,67 @@ func fprintf(w io.Writer, format string, args ...interface{}) {
 	fmt.Fprintf(w, format, args...)
 }
 
+// min returns the minimum of two integers
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// hex_char_dump prints a hex dump of the given byte slice
+func hex_char_dump(strg []byte, ofs, dlen, base int, fout io.Writer, unnumbered bool) {
+	endpos := min(ofs+dlen, len(strg))
+	pos := ofs
+	numbered := !unnumbered
+
+	for pos < endpos {
+		endsub := min(pos+16, endpos)
+		substrg := strg[pos:endsub]
+		lensub := len(substrg)
+
+		if lensub <= 0 {
+			fmt.Fprintf(fout, "??? hex_char_dump: ofs=%d dlen=%d base=%d -> endpos=%d pos=%d endsub=%d\n",
+				ofs, dlen, base, endpos, pos, endsub)
+			break
+		}
+
+		// Build hex string
+		hexd := ""
+		for i := 0; i < lensub; i++ {
+			if i > 0 {
+				hexd += " "
+			}
+			hexd += fmt.Sprintf("%02x", substrg[i])
+		}
+		// Pad to 48 characters
+		for len(hexd) < 48 {
+			hexd += " "
+		}
+
+		// Build character string
+		chard := ""
+		for i := 0; i < lensub; i++ {
+			c := substrg[i]
+			if c == 0 {
+				chard += "~"
+			} else if c < 32 || c > 126 {
+				chard += "?"
+			} else {
+				chard += string(c)
+			}
+		}
+
+		numPrefix := ""
+		if numbered {
+			numPrefix = fmt.Sprintf("%5d: ", base+pos-ofs)
+		}
+
+		fmt.Fprintf(fout, "%s     %-48s %s\n", numPrefix, hexd, chard)
+		pos = endsub
+	}
+}
+
 // upkbits unpacks bit fields from src into tgt_obj using the manifest.
 // manifest is a slice of [shift, mask, fieldName] tuples.
 // This function uses reflection to set fields on the target object.
