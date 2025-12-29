@@ -244,165 +244,6 @@ var EncodingFromCodepage = map[int]string{
 }
 
 // biffRecNameDict maps BIFF record codes to their names.
-var biffRecNameDict = map[int]string{
-	0x0000: "DIMENSIONS_B2",
-	0x0001: "BLANK_B2",
-	0x0002: "INTEGER_B2_ONLY",
-	0x0003: "NUMBER_B2",
-	0x0004: "LABEL_B2",
-	0x0005: "BOOLERR_B2",
-	0x0006: "FORMULA",
-	0x0007: "STRING_B2",
-	0x0008: "ROW_B2",
-	0x0009: "BOF_B2",
-	0x000A: "EOF",
-	0x000B: "INDEX_B2_ONLY",
-	0x000C: "CALCCOUNT",
-	0x000D: "CALCMODE",
-	0x000E: "PRECISION",
-	0x000F: "REFMODE",
-	0x0010: "DELTA",
-	0x0011: "ITERATION",
-	0x0012: "PROTECT",
-	0x0013: "PASSWORD",
-	0x0014: "HEADER",
-	0x0015: "FOOTER",
-	0x0016: "EXTERNCOUNT",
-	0x0017: "EXTERNSHEET",
-	0x0018: "NAME_B2,5+",
-	0x0019: "WINDOWPROTECT",
-	0x001A: "VERTICALPAGEBREAKS",
-	0x001B: "HORIZONTALPAGEBREAKS",
-	0x001C: "NOTE",
-	0x001D: "SELECTION",
-	0x001E: "FORMAT_B2-3",
-	0x001F: "BUILTINFMTCOUNT_B2",
-	0x0020: "COLUMNDEFAULT_B2_ONLY",
-	0x0021: "ARRAY_B2_ONLY",
-	0x0022: "DATEMODE",
-	0x0023: "EXTERNNAME",
-	0x0024: "COLWIDTH_B2_ONLY",
-	0x0025: "DEFAULTROWHEIGHT_B2_ONLY",
-	0x0026: "LEFTMARGIN",
-	0x0027: "RIGHTMARGIN",
-	0x0028: "TOPMARGIN",
-	0x0029: "BOTTOMMARGIN",
-	0x002A: "PRINTHEADERS",
-	0x002B: "PRINTGRIDLINES",
-	0x002F: "FILEPASS",
-	0x0031: "FONT",
-	0x0032: "FONT2_B2_ONLY",
-	0x0036: "TABLEOP_B2",
-	0x0037: "TABLEOP2_B2",
-	0x003C: "CONTINUE",
-	0x003D: "WINDOW1",
-	0x003E: "WINDOW2_B2",
-	0x0040: "BACKUP",
-	0x0041: "PANE",
-	0x0042: "CODEPAGE",
-	0x0043: "XF_B2",
-	0x0044: "IXFE_B2_ONLY",
-	0x0045: "EFONT_B2_ONLY",
-	0x004D: "PLS",
-	0x0051: "DCONREF",
-	0x0055: "DEFCOLWIDTH",
-	0x0056: "BUILTINFMTCOUNT_B3-4",
-	0x0059: "XCT",
-	0x005A: "CRN",
-	0x005B: "FILESHARING",
-	0x005C: "WRITEACCESS",
-	0x005D: "OBJECT",
-	0x005E: "UNCALCED",
-	0x005F: "SAVERECALC",
-	0x0063: "OBJECTPROTECT",
-	0x007D: "COLINFO",
-	0x007E: "RK2_mythical_?",
-	0x0080: "GUTS",
-	0x0081: "WSBOOL",
-	0x0082: "GRIDSET",
-	0x0083: "HCENTER",
-	0x0084: "VCENTER",
-	0x0085: "BOUNDSHEET",
-	0x0086: "WRITEPROT",
-	0x008C: "COUNTRY",
-	0x008D: "HIDEOBJ",
-	0x008E: "SHEETSOFFSET",
-	0x008F: "SHEETHDR",
-	0x0090: "SORT",
-	0x0092: "PALETTE",
-	0x0099: "STANDARDWIDTH",
-	0x009B: "FILTERMODE",
-	0x009C: "FNGROUPCOUNT",
-	0x009D: "AUTOFILTERINFO",
-	0x009E: "AUTOFILTER",
-	0x00A0: "SCL",
-	0x00A1: "SETUP",
-	0x00AB: "GCW",
-	0x00BD: "MULRK",
-	0x00BE: "MULBLANK",
-	0x00C1: "MMS",
-	0x00D6: "RSTRING",
-	0x00DA: "BOOKBOOL",
-	0x00DD: "SCENPROTECT",
-	0x00E0: "XF",
-	0x00E1: "INTERFACEHDR",
-	0x00E2: "INTERFACEEND",
-	0x00E5: "MERGEDCELLS",
-	0x00E9: "BITMAP",
-	0x00EB: "MSO_DRAWING_GROUP",
-	0x00EC: "MSO_DRAWING",
-	0x00ED: "MSO_DRAWING_SELECTION",
-	0x00EF: "PHONETIC",
-	0x00FC: "SST",
-	0x00FD: "LABELSST",
-	0x00FF: "EXTSST",
-	0x013D: "TABID",
-	0x015F: "LABELRANGES",
-	0x0160: "USESELFS",
-	0x0161: "DSF",
-	0x01AE: "SUPBOOK",
-	0x01AF: "PROTECTIONREV4",
-	0x01B0: "CONDFMT",
-	0x01B1: "CF",
-	0x01B2: "DVAL",
-	0x01B6: "TXO",
-	0x01B7: "REFRESHALL",
-	0x01B8: "HLINK",
-	0x01BC: "PASSWORDREV4",
-	0x01BE: "DV",
-	0x01C0: "XL9FILE",
-	0x01C1: "RECALCID",
-	0x0200: "DIMENSIONS",
-	0x0201: "BLANK",
-	0x0203: "NUMBER",
-	0x0204: "LABEL",
-	0x0205: "BOOLERR",
-	0x0206: "FORMULA_B3",
-	0x0207: "STRING",
-	0x0208: "ROW",
-	0x0209: "BOF",
-	0x020B: "INDEX_B3+",
-	0x0218: "NAME",
-	0x0221: "ARRAY",
-	0x0223: "EXTERNNAME_B3-4",
-	0x0225: "DEFAULTROWHEIGHT",
-	0x0231: "FONT_B3B4",
-	0x0236: "TABLEOP",
-	0x023E: "WINDOW2",
-	0x0243: "XF_B3",
-	0x027E: "RK",
-	0x0293: "STYLE",
-	0x0406: "FORMULA_B4",
-	0x0409: "BOF",
-	0x041E: "FORMAT",
-	0x0443: "XF_B4",
-	0x04BC: "SHRFMLA",
-	0x0800: "QUICKTIP",
-	0x0809: "BOF",
-	0x0862: "SHEETLAYOUT",
-	0x0867: "SHEETPROTECTION",
-	0x0868: "RANGEPROTECTION",
-}
 
 // BaseObject is a base type for most objects in the package.
 // It provides a common dump method for debugging.
@@ -874,36 +715,89 @@ type CellRange struct {
 	LastCol  int
 }
 
-// biff_dump dumps BIFF records from binary data.
-func biff_dump(mem []byte, stream_offset, stream_len, base int, fout io.Writer, unnumbered bool) {
-	pos := stream_offset
-	stream_end := stream_offset + stream_len
-	adj := base - stream_offset
-	dummies := 0
-	savpos := 0
-	numbered := !unnumbered
-	num_prefix := ""
-	var length uint16
 
-	for stream_end-pos >= 4 {
-		rc := binary.LittleEndian.Uint16(mem[pos:])
-		length = binary.LittleEndian.Uint16(mem[pos+2:])
+// hexCharDump dumps a portion of data in hex and character format.
+func hexCharDump(data []byte, ofs int, dlen int, base int, fout io.Writer, unnumbered bool) {
+	endpos := ofs + dlen
+	if endpos > len(data) {
+		endpos = len(data)
+	}
+	pos := ofs
+	numbered := !unnumbered
+	numPrefix := ""
+
+	for pos < endpos {
+		endsub := pos + 16
+		if endsub > endpos {
+			endsub = endpos
+		}
+		substr := data[pos:endsub]
+		lensub := endsub - pos
+
+		if lensub <= 0 {
+			break
+		}
+
+		// Generate hex dump
+		hexd := ""
+		for _, c := range substr {
+			hexd += fmt.Sprintf("%02x ", c)
+		}
+
+		// Generate character dump
+		chard := ""
+		for _, c := range substr {
+			if c == 0 {
+				chard += "~"
+			} else if c >= 32 && c <= 126 {
+				chard += string(c)
+			} else {
+				chard += "?"
+			}
+		}
+
+		if numbered {
+			numPrefix = fmt.Sprintf("%5d: ", base+pos-ofs)
+		}
+
+		// Pad hex string to 48 characters (3 chars per byte * 16 bytes)
+		for len(hexd) < 48 {
+			hexd += " "
+		}
+
+		fprintf(fout, "%s     %-48s %s\n", numPrefix, hexd, chard)
+		pos = endsub
+	}
+}
+
+// biffDump dumps BIFF records in char & hex format for debugging.
+func biffDump(mem []byte, streamOffset int, streamLen int, base int, fout io.Writer, unnumbered bool) {
+	pos := streamOffset
+	streamEnd := streamOffset + streamLen
+	adj := base - streamOffset
+	dummies := 0
+	numbered := !unnumbered
+	numPrefix := ""
+	var savpos int
+
+	for streamEnd-pos >= 4 {
+		rc := binary.LittleEndian.Uint16(mem[pos : pos+2])
+		length := binary.LittleEndian.Uint16(mem[pos+2 : pos+4])
 
 		if rc == 0 && length == 0 {
-			if pos+4 <= len(mem) && mem[pos+4:] != nil && len(mem[pos+4:]) >= stream_end-pos-4 {
-				// Check if remaining data is all zeros
-				all_zeros := true
-				for i := pos; i < stream_end; i++ {
-					if mem[i] != 0 {
-						all_zeros = false
-						break
-					}
-				}
-				if all_zeros {
-					dummies = stream_end - pos
-					pos = stream_end
+			// Check if all remaining bytes are zero
+			allZero := true
+			for i := pos; i < streamEnd; i++ {
+				if mem[i] != 0 {
+					allZero = false
 					break
 				}
+			}
+			if allZero {
+				dummies = streamEnd - pos
+				savpos = pos
+				pos = streamEnd
+				break
 			}
 			if dummies > 0 {
 				dummies += 4
@@ -915,93 +809,80 @@ func biff_dump(mem []byte, stream_offset, stream_len, base int, fout io.Writer, 
 		} else {
 			if dummies > 0 {
 				if numbered {
-					num_prefix = fmt.Sprintf("%5d: ", adj+savpos)
+					numPrefix = fmt.Sprintf("%5d: ", adj+savpos)
 				}
-				fprintf(fout, "%s---- %d zero bytes skipped ----\n", num_prefix, dummies)
+				fprintf(fout, "%s---- %d zero bytes skipped ----\n", numPrefix, dummies)
 				dummies = 0
 			}
-			recname := biffRecNameDict[int(rc)]
-			if recname == "" {
-				recname = fmt.Sprintf("<UNKNOWN>")
+			recname, ok := biffRecNameDict[rc]
+			if !ok {
+				recname = "<UNKNOWN>"
 			}
 			if numbered {
-				num_prefix = fmt.Sprintf("%5d: ", adj+pos)
+				numPrefix = fmt.Sprintf("%5d: ", adj+pos)
 			}
-			fprintf(fout, "%s%04x %s len = %04x (%d)\n", num_prefix, rc, recname, length, length)
+			fprintf(fout, "%s%04x %s len = %04x (%d)\n", numPrefix, rc, recname, length, length)
 			pos += 4
-			HexCharDump(mem, pos, int(length), adj+pos, fout, unnumbered)
+			hexCharDump(mem, pos, int(length), adj+pos, fout, unnumbered)
 			pos += int(length)
 		}
 	}
 
 	if dummies > 0 {
 		if numbered {
-			num_prefix = fmt.Sprintf("%5d: ", adj+savpos)
+			numPrefix = fmt.Sprintf("%5d: ", adj+savpos)
 		}
-		fprintf(fout, "%s---- %d zero bytes skipped ----\n", num_prefix, dummies)
+		fprintf(fout, "%s---- %d zero bytes skipped ----\n", numPrefix, dummies)
 	}
 
-	if pos < stream_end {
+	if pos < streamEnd {
 		if numbered {
-			num_prefix = fmt.Sprintf("%5d: ", adj+pos)
+			numPrefix = fmt.Sprintf("%5d: ", adj+pos)
 		}
-		fprintf(fout, "%s---- Misc bytes at end ----\n", num_prefix)
-		HexCharDump(mem, pos, stream_end-pos, adj+pos, fout, unnumbered)
-	} else if pos > stream_end {
-		fprintf(fout, "Last dumped record has length (%d) that is too large\n", length)
+		fprintf(fout, "%s---- Misc bytes at end ----\n", numPrefix)
+		hexCharDump(mem, pos, streamEnd-pos, adj+pos, fout, unnumbered)
+	} else if pos > streamEnd {
+		fprintf(fout, "Last dumped record has length (%d) that is too large\n", int(length))
 	}
 }
 
-// biff_count_records counts BIFF records in binary data.
-func biff_count_records(mem []byte, stream_offset, stream_len int, fout io.Writer) {
-	pos := stream_offset
-	stream_end := stream_offset + stream_len
+// biffCountRecords counts BIFF records and produces a sorted summary.
+func biffCountRecords(mem []byte, streamOffset int, streamLen int, fout io.Writer) {
+	pos := streamOffset
+	streamEnd := streamOffset + streamLen
 	tally := make(map[string]int)
 
-	for stream_end-pos >= 4 {
-		rc := binary.LittleEndian.Uint16(mem[pos:])
-		length := binary.LittleEndian.Uint16(mem[pos+2:])
+	for streamEnd-pos >= 4 {
+		rc := binary.LittleEndian.Uint16(mem[pos : pos+2])
+		length := binary.LittleEndian.Uint16(mem[pos+2 : pos+4])
 
+		var recname string
 		if rc == 0 && length == 0 {
-			if pos+4 <= len(mem) && mem[pos+4:] != nil && len(mem[pos+4:]) >= stream_end-pos-4 {
-				// Check if remaining data is all zeros
-				all_zeros := true
-				for i := pos; i < stream_end; i++ {
-					if mem[i] != 0 {
-						all_zeros = false
-						break
-					}
-				}
-				if all_zeros {
+			// Check if all remaining bytes are zero
+			allZero := true
+			for i := pos; i < streamEnd; i++ {
+				if mem[i] != 0 {
+					allZero = false
 					break
 				}
 			}
-			recname := "<Dummy (zero)>"
-			if count, ok := tally[recname]; ok {
-				tally[recname] = count + 1
-			} else {
-				tally[recname] = 1
+			if allZero {
+				break
 			}
+			recname = "<Dummy (zero)>"
 		} else {
-			recname := biffRecNameDict[int(rc)]
-			if recname == "" {
+			var ok bool
+			recname, ok = biffRecNameDict[rc]
+			if !ok {
 				recname = fmt.Sprintf("Unknown_0x%04X", rc)
 			}
-			if count, ok := tally[recname]; ok {
-				tally[recname] = count + 1
-			} else {
-				tally[recname] = 1
-			}
 		}
-		pos += int(length) + 4
 
-		// Prevent infinite loops
-		if length == 0 {
-			break
-		}
+		tally[recname]++
+		pos += int(length) + 4
 	}
 
-	// Sort and print results
+	// Sort by count descending, then by name
 	type recordCount struct {
 		name  string
 		count int

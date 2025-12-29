@@ -1370,3 +1370,66 @@ func Colname(colx int) string {
 	}
 	return name
 }
+
+// biff2_8_load loads BIFF data from a file or file contents.
+func (b *Book) biff2_8_load(filename string, fileContents []byte, logfile io.Writer, verbosity int, useMmap bool, encodingOverride string, formattingInfo bool, onDemand bool, raggedRows bool, ignoreWorkbookCorruption bool) error {
+	b.logfile = logfile
+	b.verbosity = verbosity
+	// b.useMmap = useMmap  // Not implemented in Go version
+	b.encodingOverride = encodingOverride
+	b.formattingInfo = formattingInfo
+	b.onDemand = onDemand
+	b.raggedRows = raggedRows
+	b.ignoreWorkbookCorruption = ignoreWorkbookCorruption
+
+	var fileData []byte
+	var err error
+
+	if fileContents == nil {
+		fileData, err = os.ReadFile(filename)
+		if err != nil {
+			return err
+		}
+	} else {
+		fileData = fileContents
+	}
+
+	size := len(fileData)
+	if size == 0 {
+		return NewXLRDError("File size is 0 bytes")
+	}
+
+	b.filestr = fileData
+	b.streamLen = size
+
+	b.base = 0
+	if len(fileData) < 8 || string(fileData[:8]) != string(XLS_SIGNATURE) {
+		// Not an OLE2 compound document
+		b.mem = fileData
+	} else {
+		// OLE2 compound document
+		cd, err := NewCompDoc(fileData, logfile, 0, ignoreWorkbookCorruption)
+		if err != nil {
+			return err
+		}
+
+		found := false
+		for _, qname := range []string{"Workbook", "Book"} {
+			b.mem, b.base, b.streamLen, err = cd.LocateNamedStream(qname)
+			if err != nil {
+				return err
+			}
+			if b.mem != nil {
+				found = true
+				break
+			}
+		}
+
+		if !found {
+			return NewXLRDError("Can't find workbook in OLE2 compound document")
+		}
+	}
+
+	b.position = b.base
+	return nil
+}

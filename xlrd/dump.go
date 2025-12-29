@@ -10,7 +10,12 @@ import (
 // outfile: An open file, to which the dump is written.
 // unnumbered: If true, omit offsets (for meaningful diffs).
 func Dump(filename string, outfile io.Writer, unnumbered bool) error {
-	// Empty implementation for now
+	bk := &Book{}
+	err := bk.biff2_8_load(filename, nil, outfile, 0, false, "", false, false, false, false)
+	if err != nil {
+		return err
+	}
+	biffDump(bk.mem, bk.base, bk.streamLen, 0, outfile, unnumbered)
 	return nil
 }
 
@@ -20,6 +25,11 @@ func Dump(filename string, outfile io.Writer, unnumbered bool) error {
 // filename: The path to the file to be summarised.
 // outfile: An open file, to which the summary is written.
 func CountRecords(filename string, outfile io.Writer) error {
-	// Empty implementation for now
+	bk := &Book{}
+	err := bk.biff2_8_load(filename, nil, outfile, 0, false, "", false, false, false, false)
+	if err != nil {
+		return err
+	}
+	biffCountRecords(bk.mem, bk.base, bk.streamLen, outfile)
 	return nil
 }
