@@ -3,6 +3,7 @@ package xlrd
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"io"
 	"os"
 	"strings"
@@ -75,6 +76,16 @@ func InspectFormat(path string, content []byte) (string, error) {
 
 	if bytes.HasPrefix(peek, XLS_SIGNATURE) {
 		return "xls", nil
+	}
+
+	// Check for raw BIFF files (not in OLE2 container)
+	if len(peek) >= 4 {
+		opcode := int(binary.LittleEndian.Uint16(peek[0:2]))
+		for _, code := range bofcodes {
+			if opcode == code {
+				return "xls", nil
+			}
+		}
 	}
 
 	if bytes.HasPrefix(peek, ZIP_SIGNATURE) {

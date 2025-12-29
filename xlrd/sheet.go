@@ -4,10 +4,38 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"os"
 	"unicode/utf16"
 
 	"golang.org/x/text/encoding/charmap"
 )
+
+// unpackRK unpacks an RK value (compressed number format used in Excel)
+func unpackRK(rkData []byte) float64 {
+	if len(rkData) < 4 {
+		return 0.0
+	}
+
+	flags := rkData[0]
+	if flags&2 != 0 {
+		// There's a SIGNED 30-bit integer in there!
+		i := int32(binary.LittleEndian.Uint32(rkData))
+		i >>= 2 // div by 4 to drop the 2 flag bits
+		if flags&1 != 0 {
+			return float64(i) / 100.0
+		}
+		return float64(i)
+	} else {
+		// It's the most significant 30 bits of an IEEE 754 64-bit FP number
+		ms30 := int32(binary.LittleEndian.Uint32(rkData))
+		ms30 >>= 2 // drop the 2 flag bits
+		ms30 <<= 34 // shift left to place in 64-bit FP number
+		// Add the bias (1023) to the exponent
+		ms30 |= 0x38000000 // add the bias (0x38000000 = 939524096 = 1023 << 30)
+		// Convert to float64
+		return math.Float64frombits(uint64(ms30) << 32)
+	}
+}
 
 // Sheet contains the data for one worksheet.
 //
@@ -52,6 +80,10 @@ type Sheet struct {
 	cellValues   [][]interface{}
 	cellTypes    [][]int
 	cellXFIndexes [][]int
+
+	// WINDOW2 record fields
+	CachedPageBreakPreviewMagFactor int // default 0 (60%)
+	CachedNormalViewMagFactor       int // default 0 (100%)
 }
 
 // Cell represents a cell in a worksheet.
@@ -114,10 +146,20 @@ func (s *Sheet) CellValue(rowx, colx int) interface{} {
 
 // CellType returns the type of the cell at the given row and column.
 func (s *Sheet) CellType(rowx, colx int) int {
-	if rowx < 0 || rowx >= len(s.cellTypes) || colx < 0 || colx >= len(s.cellTypes[rowx]) {
+	if rowx < 0 || rowx >= s.NRows || colx < 0 || colx >= s.NCols {
 		return XL_CELL_EMPTY
 	}
-	return s.cellTypes[rowx][colx]
+	if rowx >= len(s.cellTypes) || colx >= len(s.cellTypes[rowx]) {
+		if rowx == 1 && colx == 1 {
+			fmt.Fprintf(os.Stderr, "CellType(1,1): len check failed, len(cellTypes)=%d, len(cellTypes[1])=%d\n", len(s.cellTypes), len(s.cellTypes[1]))
+		}
+		return XL_CELL_EMPTY
+	}
+	ctype := s.cellTypes[rowx][colx]
+	if rowx == 1 && colx == 1 {
+		fmt.Fprintf(os.Stderr, "CellType(1,1): returning %d\n", ctype)
+	}
+	return ctype
 }
 
 // Cell returns the Cell object at the given row and column.
@@ -125,6 +167,10 @@ func (s *Sheet) Cell(rowx, colx int) *Cell {
 	ctype := s.CellType(rowx, colx)
 	value := s.CellValue(rowx, colx)
 	xfIndex := s.CellXFIndex(rowx, colx)
+	if rowx == 1 && colx == 1 {
+		// Debug for the test case
+		fmt.Fprintf(os.Stderr, "Cell(1,1) on sheet %s: ctype=%d, value=%v, xfIndex=%d, NRows=%d, NCols=%d\n", s.Name, ctype, value, xfIndex, s.NRows, s.NCols)
+	}
 	return &Cell{
 		CType:   ctype,
 		Value:   value,
@@ -336,9 +382,18 @@ func (s *Sheet) putCell(rowx, colx int, ctype int, value interface{}, xfIndex in
 		s.cellXFIndexes = append(s.cellXFIndexes, nil)
 	}
 	for len(s.cellValues[rowx]) <= colx {
+		if rowx == 1 && colx == 1 {
+			fmt.Fprintf(os.Stderr, "putCell(1,1): extending row 1, current len=%d, need len=%d\n", len(s.cellValues[rowx]), colx+1)
+		}
 		s.cellValues[rowx] = append(s.cellValues[rowx], nil)
 		s.cellTypes[rowx] = append(s.cellTypes[rowx], XL_CELL_EMPTY)
 		s.cellXFIndexes[rowx] = append(s.cellXFIndexes[rowx], 0)
+		if rowx == 1 && colx == 1 {
+			fmt.Fprintf(os.Stderr, "putCell(1,1): after append, cellValues len=%d, cellTypes len=%d\n", len(s.cellValues[rowx]), len(s.cellTypes[rowx]))
+		}
+	}
+	if rowx == 1 && colx == 1 {
+		fmt.Fprintf(os.Stderr, "putCell(1,1): setting value=%v at [%d][%d], final len=%d\n", value, rowx, colx, len(s.cellValues[rowx]))
 	}
 
 	// Set cell data
@@ -357,28 +412,48 @@ func (s *Sheet) putCell(rowx, colx int, ctype int, value interface{}, xfIndex in
 
 // read reads and parses the sheet data from the workbook.
 func (s *Sheet) read(bk *Book) error {
+	if bk.verbosity > 0 && bk.logfile != nil {
+		fmt.Fprintf(bk.logfile, "read() called for sheet %s\n", s.Name)
+	}
 	// Initialize cell arrays
 	s.cellValues = make([][]interface{}, 0)
 	s.cellTypes = make([][]int, 0)
 	s.cellXFIndexes = make([][]int, 0)
 
 	// Parse BIFF records
+	recordCount := 0
 	for {
 		rc, dataLen, data := bk.getRecordParts()
 		if rc == XL_EOF {
 			break
 		}
 
+		recordCount++
+		if bk.verbosity > 0 && bk.logfile != nil && (recordCount <= 20 || s.Name == "PROFILEDEF") {
+			fmt.Fprintf(bk.logfile, "Processing record %d on sheet %s: 0x%x (%d bytes)\n", recordCount, s.Name, rc, dataLen)
+		}
+		if bk.verbosity > 0 && bk.logfile != nil && rc == 0x203 {
+			fmt.Fprintf(bk.logfile, "Found XL_NUMBER record!\n")
+		}
+
 		// Debug for column B records
 		switch rc {
 		case XL_NUMBER:
+			if bk.verbosity > 0 && bk.logfile != nil {
+				fmt.Fprintf(bk.logfile, "XL_NUMBER record found, dataLen=%d\n", dataLen)
+			}
 			if dataLen >= 14 {
 				rowx := int(binary.LittleEndian.Uint16(data[0:2]))
 				colx := int(binary.LittleEndian.Uint16(data[2:4]))
 				xfIndex := int(binary.LittleEndian.Uint16(data[4:6]))
 				bits := binary.LittleEndian.Uint64(data[6:14])
 				value := math.Float64frombits(bits)
+				if bk.verbosity > 0 && bk.logfile != nil {
+					fmt.Fprintf(bk.logfile, "XL_NUMBER on sheet %s: row=%d, col=%d, xf=%d, value=%f\n", s.Name, rowx, colx, xfIndex, value)
+				}
 				s.putCell(rowx, colx, XL_CELL_NUMBER, value, xfIndex)
+			} else if bk.verbosity > 0 && bk.logfile != nil {
+				fmt.Fprintf(bk.logfile, "XL_NUMBER: dataLen %d < 14, skipping\n", dataLen)
 			}
 		case XL_LABELSST:
 			if dataLen >= 10 {
@@ -389,6 +464,31 @@ func (s *Sheet) read(bk *Book) error {
 				if sstIndex < len(bk.sharedStrings) {
 					value := bk.sharedStrings[sstIndex]
 					s.putCell(rowx, colx, XL_CELL_TEXT, value, xfIndex)
+				}
+			}
+		case XL_RK:
+			if dataLen >= 10 {
+				rowx := int(binary.LittleEndian.Uint16(data[0:2]))
+				colx := int(binary.LittleEndian.Uint16(data[2:4]))
+				xfIndex := int(binary.LittleEndian.Uint16(data[4:6]))
+				rkData := data[6:10]
+				value := unpackRK(rkData)
+				s.putCell(rowx, colx, XL_CELL_NUMBER, value, xfIndex)
+			}
+		case XL_MULRK:
+			if dataLen >= 6 {
+				rowx := int(binary.LittleEndian.Uint16(data[0:2]))
+				firstColx := int(binary.LittleEndian.Uint16(data[2:4]))
+				lastColx := int(binary.LittleEndian.Uint16(data[dataLen-2 : dataLen]))
+				pos := 4
+				colx := firstColx
+				for colx <= lastColx && pos+6 <= dataLen {
+					xfIndex := int(binary.LittleEndian.Uint16(data[pos : pos+2]))
+					rkData := data[pos+2 : pos+6]
+					value := unpackRK(rkData)
+					s.putCell(rowx, colx, XL_CELL_NUMBER, value, xfIndex)
+					pos += 6
+					colx++
 				}
 			}
 		case XL_LABEL:
@@ -406,6 +506,10 @@ func (s *Sheet) read(bk *Book) error {
 			}
 		case XL_FORMULA, XL_FORMULA3, XL_FORMULA4:
 			s.handleFormula(bk, data, dataLen)
+		default:
+			if bk.verbosity > 0 && bk.logfile != nil && rc == 0x203 {
+				fmt.Fprintf(bk.logfile, "Unknown record: 0x%x (%d bytes)\n", rc, dataLen)
+			}
 		}
 	}
 

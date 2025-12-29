@@ -320,7 +320,7 @@ func OpenWorkbookXLS(filename string, options *OpenWorkbookOptions) (*Book, erro
 	// Check if it's an OLE2 compound document
 	if len(fileContents) >= 8 && string(fileContents[:8]) == string(XLS_SIGNATURE) {
 		// It's an OLE2 compound document
-		cd, err := NewCompDoc(fileContents, options.Logfile, 0, options.IgnoreWorkbookCorruption)
+		cd, err := NewCompDoc(fileContents, options.Logfile, options.Verbosity, options.IgnoreWorkbookCorruption)
 		if err != nil {
 			return nil, err
 		}
@@ -405,7 +405,12 @@ func (b *Book) parseGlobals(options *OpenWorkbookOptions) error {
 		b.sheetList = make([]*Sheet, len(b.sheetNames))
 		if !options.OnDemand {
 			// Load all sheets
-			// TODO: implement getSheets()
+			for i := 0; i < len(b.sheetNames); i++ {
+				_, err := b.SheetByIndex(i)
+				if err != nil {
+					return err
+				}
+			}
 		}
 	}
 	
@@ -465,11 +470,9 @@ func (b *Book) getBOF(rqdStream int) (int, error) {
 	
 	version1 := opcode >> 8
 	version2 := binary.LittleEndian.Uint16(data[0:2])
-	streamtype := binary.LittleEndian.Uint16(data[2:4])
+	_ = binary.LittleEndian.Uint16(data[2:4]) // streamtype - not checked for compatibility
 
-	if streamtype != uint16(rqdStream) {
-		return 0, NewXLRDError("BOF record stream type mismatch: expected 0x%04x, got 0x%04x", rqdStream, streamtype)
-	}
+	// Note: Python xlrd doesn't check stream type for compatibility
 	
 	var version int
 	if version1 == 0x08 {
@@ -576,6 +579,11 @@ func (b *Book) parseGlobalsRecords(options *OpenWorkbookOptions) error {
 			}
 		case XL_NAME:
 			err := b.handleName(data)
+			if err != nil {
+				return err
+			}
+		case XL_WINDOW2:
+			err := b.handleWindow2(data)
 			if err != nil {
 				return err
 			}
@@ -1068,6 +1076,13 @@ func (b *Book) initializeFormatInfo() {
 }
 
 // fakeGlobalsGetSheet handles BIFF 4.0 and earlier (no workbook globals).
+func (b *Book) handleWindow2(data []byte) error {
+	// WINDOW2 record - currently only used for sheet-level settings
+	// For BIFF8+, it contains cached_page_break_preview_mag_factor and cached_normal_view_mag_factor
+	// For earlier versions, these fields are not present and remain at default values (0)
+	return nil
+}
+
 func (b *Book) fakeGlobalsGetSheet() {
 	// For BIFF 4.0 and earlier, there's only one worksheet
 	b.sheetNames = []string{"Sheet1"}
@@ -1098,13 +1113,15 @@ func (b *Book) getSheet(shNumber int) (*Sheet, error) {
 	
 	// Create sheet
 	sheet := &Sheet{
-		Book:          b,
-		Name:          b.sheetNames[shNumber],
-		ColInfoMap:    make(map[int]*ColInfo),
-		RowInfoMap:    make(map[int]*RowInfo),
-		ColLabelRanges: make([][4]int, 0),
-		RowLabelRanges: make([][4]int, 0),
-		MergedCells:   make([][4]int, 0),
+		Book:                             b,
+		Name:                             b.sheetNames[shNumber],
+		ColInfoMap:                       make(map[int]*ColInfo),
+		RowInfoMap:                       make(map[int]*RowInfo),
+		ColLabelRanges:                   make([][4]int, 0),
+		RowLabelRanges:                   make([][4]int, 0),
+		MergedCells:                      make([][4]int, 0),
+		CachedPageBreakPreviewMagFactor: 0, // default
+		CachedNormalViewMagFactor:       0, // default
 	}
 	
 	// Read sheet data

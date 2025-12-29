@@ -85,15 +85,21 @@ func (cd *CompDoc) LocateNamedStream(qname string) ([]byte, int, int, error) {
 	
 	if d.TotSize >= cd.minSizeStdStream {
 		// Standard stream
-		result, base, streamLen := cd.locateStream(
+		result, base, streamLen, err := cd.locateStream(
 			cd.Mem, 512, cd.SAT, cd.secSize, d.FirstSID,
 			d.TotSize, qname, d.DID+6)
+		if err != nil {
+			return nil, 0, 0, err
+		}
 		return result, base, streamLen, nil
 	} else {
 		// Short stream (from SSCS)
-		result := cd.getStream(
+		result, err := cd.getStream(
 			cd.SSCS, 0, cd.SSAT, cd.shortSecSize, d.FirstSID,
-			d.TotSize, qname+" (from SSCS)", 0)
+			d.TotSize, qname+" (from SSCS)", -1)
+		if err != nil {
+			return nil, 0, 0, err
+		}
 		return result, 0, d.TotSize, nil
 	}
 }
@@ -103,11 +109,11 @@ func (cd *CompDoc) dirSearch(path []string, storageDID int) *DirNode {
 	if len(path) == 0 {
 		return nil
 	}
-	
+
 	head := strings.ToLower(path[0])
 	tail := path[1:]
 	dl := cd.dirList
-	
+
 	for _, child := range dl[storageDID].Children {
 		if strings.ToLower(dl[child].Name) == head {
 			et := dl[child].EType
@@ -131,41 +137,118 @@ func (cd *CompDoc) dirSearch(path []string, storageDID int) *DirNode {
 }
 
 // locateStream locates a stream and returns (mem, base, streamLen).
-func (cd *CompDoc) locateStream(mem []byte, base int, sat []int, secSize int, startSID int, expectedStreamSize int, qname string, seenID int) ([]byte, int, int) {
-	// Simplified implementation - assumes contiguous stream for now
-	// Full implementation would handle fragmented streams
-	if startSID < 0 || startSID >= len(sat) {
-		return nil, 0, 0
-	}
-	
-	offset := base + startSID*secSize
-	if offset+expectedStreamSize > len(mem) {
-		return nil, 0, 0
-	}
-	
-	return mem, offset, expectedStreamSize
-}
-
-// getStream gets a stream from the sector allocation table.
-func (cd *CompDoc) getStream(mem []byte, base int, sat []int, secSize int, startSID int, size int, name string, seenID int) []byte {
-	var sectors [][]byte
+func (cd *CompDoc) locateStream(mem []byte, base int, sat []int, secSize int, startSID int, expectedStreamSize int, qname string, seenID int) ([]byte, int, int, error) {
 	s := startSID
-	
-	todo := size
-	for s >= 0 && todo > 0 {
+	if s < 0 {
+		return nil, 0, 0, &CompDocError{
+			Message: fmt.Sprintf("_locate_stream: start_sid (%d) is -ve", startSID),
+		}
+	}
+	p := -99 // dummy previous SID
+	startPos := -9999
+	endPos := -8888
+	var slices [][]byte
+	totFound := 0
+	foundLimit := (expectedStreamSize + secSize - 1) / secSize
+
+	for s >= 0 {
 		if s >= len(sat) {
 			break
 		}
+
+		if cd.seen[s] >= 0 {
+			if !cd.IgnoreWorkbookCorruption {
+				return nil, 0, 0, &CompDocError{
+					Message: fmt.Sprintf("%s corruption: seen[%d] == %d", qname, s, cd.seen[s]),
+				}
+			}
+		}
+		cd.seen[s] = seenID
+		totFound++
+		if totFound > foundLimit {
+			// Size exceeds expected - corrupt?
+			return nil, 0, 0, &CompDocError{
+				Message: fmt.Sprintf("%s: size exceeds expected %d bytes; corrupt?", qname, foundLimit*secSize),
+			}
+		}
+
+		if s == p+1 {
+			// contiguous sectors
+			endPos += secSize
+		} else {
+			// start new slice
+			if p >= 0 {
+				// not first time
+				slices = append(slices, mem[startPos:endPos+1])
+			}
+			startPos = base + s*secSize
+			endPos = startPos + secSize - 1
+		}
+		p = s
+		s = sat[s]
+		if s == EOCSID {
+			break
+		}
+	}
+
+	if startPos >= 0 {
+		slices = append(slices, mem[startPos:endPos+1])
+	}
+
+	// Concatenate slices
+	totalLen := 0
+	for _, slice := range slices {
+		totalLen += len(slice)
+	}
+	result := make([]byte, 0, totalLen)
+	for _, slice := range slices {
+		result = append(result, slice...)
+	}
+
+	// Truncate to expected size
+	if len(result) > expectedStreamSize {
+		result = result[:expectedStreamSize]
+	}
+
+	return result, 0, len(result), nil
+}
+
+// getStream gets a stream from the sector allocation table.
+func (cd *CompDoc) getStream(mem []byte, base int, sat []int, secSize int, startSID int, size int, name string, seenID int) ([]byte, error) {
+	var sectors [][]byte
+	s := startSID
+
+	todo := size
+	// If size is 0 or negative, read until EOCSID
+	readUntilEOC := size <= 0
+	for s >= 0 && (readUntilEOC || todo > 0) {
+		if s >= len(sat) {
+			break
+		}
+		if seenID >= 0 {
+			if seenID >= 0 && cd.seen[s] >= 0 {
+				if !cd.IgnoreWorkbookCorruption {
+					return nil, &CompDocError{
+						Message: fmt.Sprintf("%s corruption: seen[%d] == %d", name, s, cd.seen[s]),
+					}
+				}
+			}
+			if seenID >= 0 {
+				cd.seen[s] = seenID
+			}
+		}
 		startPos := base + s*secSize
 		grab := secSize
-		if grab > todo {
+		if !readUntilEOC && grab > todo {
 			grab = todo
 		}
 		if startPos+grab > len(mem) {
 			break
 		}
 		sectors = append(sectors, mem[startPos:startPos+grab])
-		todo -= grab
+		if !readUntilEOC {
+			todo -= grab
+		}
 		s = sat[s]
 		if s == EOCSID {
 			break
@@ -176,7 +259,7 @@ func (cd *CompDoc) getStream(mem []byte, base int, sat []int, secSize int, start
 	for _, sector := range sectors {
 		result = append(result, sector...)
 	}
-	return result
+	return result, nil
 }
 
 // NewCompDoc creates a new CompDoc instance.
@@ -232,7 +315,10 @@ func NewCompDoc(mem []byte, logfile io.Writer, debug int, ignoreWorkbookCorrupti
 	cd.memDataSecs = memDataSecs
 	cd.memDataLen = memDataLen
 	cd.seen = make([]int, memDataSecs)
-	
+	for i := range cd.seen {
+		cd.seen[i] = -1
+	}
+
 	// Build MSAT (Master Sector Allocation Table)
 	MSAT := make([]int, 109)
 	for i := 0; i < 109; i++ {
@@ -273,7 +359,10 @@ func NewCompDoc(mem []byte, logfile io.Writer, debug int, ignoreWorkbookCorrupti
 		}
 		sid = nextSid
 	}
-	dirBytes := cd.getStream(mem, 512, cd.SAT, cd.secSize, dirFirstSecSID, dirSize, "directory", 3)
+	dirBytes, err := cd.getStream(mem, 512, cd.SAT, cd.secSize, dirFirstSecSID, dirSize, "directory", 3)
+	if err != nil {
+		return nil, err
+	}
 	cd.dirList = make([]*DirNode, 0)
 	
 	for pos := 0; pos < len(dirBytes); pos += 128 {
@@ -328,7 +417,11 @@ func NewCompDoc(mem []byte, logfile io.Writer, debug int, ignoreWorkbookCorrupti
 	if len(cd.dirList) > 0 {
 		sscsDir := cd.dirList[0]
 		if sscsDir.FirstSID >= 0 && sscsDir.TotSize > 0 {
-			cd.SSCS = cd.getStream(mem, 512, cd.SAT, cd.secSize, sscsDir.FirstSID, sscsDir.TotSize, "SSCS", 4)
+			sscs, err := cd.getStream(mem, 512, cd.SAT, cd.secSize, sscsDir.FirstSID, 0, "SSCS", 4)
+		if err != nil {
+			return nil, err
+		}
+		cd.SSCS = sscs
 		} else {
 			cd.SSCS = []byte{}
 		}
@@ -356,7 +449,8 @@ func NewCompDoc(mem []byte, logfile io.Writer, debug int, ignoreWorkbookCorrupti
 			}
 		}
 	}
-	
+
+
 	return cd, nil
 }
 
